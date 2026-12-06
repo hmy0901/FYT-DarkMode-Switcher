@@ -23,6 +23,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: PrefsManager
     private val executor = Executors.newSingleThreadExecutor()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
 
     private lateinit var tvCurrentMode: TextView
     private lateinit var tvLastTier: TextView
@@ -38,12 +39,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnNightTime: MaterialButton
     private lateinit var switchAntiOverride: MaterialSwitch
     private lateinit var btnPinShortcut: MaterialButton
+
+    private lateinit var tvUpdateVersionChannel: TextView
+    private lateinit var tvUpdateStatus: TextView
+    private lateinit var tvReleaseNotes: TextView
+    private lateinit var btnCheckUpdate: MaterialButton
+    private lateinit var btnDownloadUpdate: MaterialButton
+    private lateinit var btnSilentUpdate: MaterialButton
+    private lateinit var switchAutoCheckUpdate: MaterialSwitch
+    private lateinit var switchAutoDownloadInstall: MaterialSwitch
+    private lateinit var switchBetaChannel: MaterialSwitch
+
     private lateinit var btnClearLogs: MaterialButton
     private lateinit var tvLogs: TextView
     private lateinit var scrollLogs: ScrollView
 
     private var isSwitching = false
+    private var isCheckingOrDownloading = false
     private var suppressSwitchCallbacks = false
+    private var availableRelease: UpdateManager.ReleaseInfo? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +68,10 @@ class MainActivity : AppCompatActivity() {
         setupListeners()
         refreshUi()
         DarkModeGuardService.syncServiceState(this)
+
+        if (prefs.isAutoCheckUpdateEnabled) {
+            checkForUpdates(isUserTriggered = false)
+        }
     }
 
     override fun onResume() {
@@ -65,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         executor.shutdown()
+        updateExecutor.shutdown()
     }
 
     private fun bindViews() {
@@ -82,6 +101,17 @@ class MainActivity : AppCompatActivity() {
         btnNightTime = findViewById(R.id.btnNightTime)
         switchAntiOverride = findViewById(R.id.switchAntiOverride)
         btnPinShortcut = findViewById(R.id.btnPinShortcut)
+
+        tvUpdateVersionChannel = findViewById(R.id.tvUpdateVersionChannel)
+        tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
+        tvReleaseNotes = findViewById(R.id.tvReleaseNotes)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        btnDownloadUpdate = findViewById(R.id.btnDownloadUpdate)
+        btnSilentUpdate = findViewById(R.id.btnSilentUpdate)
+        switchAutoCheckUpdate = findViewById(R.id.switchAutoCheckUpdate)
+        switchAutoDownloadInstall = findViewById(R.id.switchAutoDownloadInstall)
+        switchBetaChannel = findViewById(R.id.switchBetaChannel)
+
         btnClearLogs = findViewById(R.id.btnClearLogs)
         tvLogs = findViewById(R.id.tvLogs)
         scrollLogs = findViewById(R.id.scrollLogs)
@@ -102,7 +132,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnClearLogs.setOnClickListener {
             prefs.clearLogs()
-            refreshUi()
+            refreshLogsOnly()
             Toast.makeText(this, "已清除診斷日誌", Toast.LENGTH_SHORT).show()
         }
 
@@ -164,6 +194,143 @@ class MainActivity : AppCompatActivity() {
         btnPinShortcut.setOnClickListener {
             pinToggleShortcut()
         }
+
+        btnCheckUpdate.setOnClickListener {
+            checkForUpdates(isUserTriggered = true)
+        }
+        btnDownloadUpdate.setOnClickListener {
+            availableRelease?.let { release ->
+                downloadAndInstall(release, preferSilentRoot = prefs.isAutoDownloadInstallEnabled)
+            }
+        }
+        btnSilentUpdate.setOnClickListener {
+            availableRelease?.let { release ->
+                downloadAndInstall(release, preferSilentRoot = true)
+            }
+        }
+
+        switchAutoCheckUpdate.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+            prefs.isAutoCheckUpdateEnabled = isChecked
+        }
+
+        switchAutoDownloadInstall.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+            prefs.isAutoDownloadInstallEnabled = isChecked
+        }
+
+        switchBetaChannel.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+            prefs.isBetaChannelEnabled = isChecked
+            availableRelease = null
+            refreshUpdateHeader()
+            checkForUpdates(isUserTriggered = true)
+        }
+    }
+
+    private fun checkForUpdates(isUserTriggered: Boolean) {
+        if (isCheckingOrDownloading) return
+        setUpdateBusy(true)
+        tvUpdateStatus.text = getString(R.string.update_status_checking)
+        btnDownloadUpdate.visibility = View.GONE
+        btnSilentUpdate.visibility = View.GONE
+        tvReleaseNotes.visibility = View.GONE
+
+        val includeBeta = prefs.isBetaChannelEnabled
+        updateExecutor.execute {
+            val result = UpdateManager.checkForUpdates(applicationContext, includeBeta)
+            runOnUiThread {
+                setUpdateBusy(false)
+                refreshLogsOnly()
+                when (result) {
+                    is UpdateManager.CheckResult.UpdateAvailable -> {
+                        val release = result.release
+                        availableRelease = release
+                        val typeLabel = if (release.isPrerelease) "Beta 測試版" else "Stable 正式版"
+                        tvUpdateStatus.text =
+                            "發現新版本：${release.tagName}（$typeLabel）｜目前為 v${result.currentVersion}"
+                        if (release.body.isNotBlank()) {
+                            tvReleaseNotes.text = release.body
+                            tvReleaseNotes.visibility = View.VISIBLE
+                        }
+                        btnDownloadUpdate.visibility = View.VISIBLE
+                        btnSilentUpdate.visibility = View.VISIBLE
+
+                        if (prefs.isAutoDownloadInstallEnabled) {
+                            downloadAndInstall(release, preferSilentRoot = true)
+                        }
+                    }
+
+                    is UpdateManager.CheckResult.UpToDate -> {
+                        availableRelease = null
+                        val latestStr = result.latestRelease?.tagName ?: "無"
+                        tvUpdateStatus.text =
+                            "目前已是最新版本（本機 v${result.currentVersion}，遠端最新 $latestStr）"
+                        if (isUserTriggered) {
+                            Toast.makeText(this, "目前已是最新版本", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
+                    is UpdateManager.CheckResult.Error -> {
+                        availableRelease = null
+                        tvUpdateStatus.text = result.message
+                        if (isUserTriggered) {
+                            Toast.makeText(this, "檢查更新失敗", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun downloadAndInstall(
+        release: UpdateManager.ReleaseInfo,
+        preferSilentRoot: Boolean
+    ) {
+        if (isCheckingOrDownloading) return
+        setUpdateBusy(true)
+        tvUpdateStatus.text = "正在下載 ${release.tagName}（0%）..."
+
+        updateExecutor.execute {
+            try {
+                val apkFile = UpdateManager.downloadApk(applicationContext, release) { percent ->
+                    runOnUiThread {
+                        tvUpdateStatus.text = "正在下載 ${release.tagName}（$percent%）..."
+                    }
+                }
+                val (ok, tier) = UpdateManager.installApk(
+                    applicationContext,
+                    apkFile,
+                    release.tagName,
+                    preferSilentRoot = preferSilentRoot
+                )
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    refreshLogsOnly()
+                    tvUpdateStatus.text = if (ok) {
+                        "已觸發安裝 ${release.tagName}（${tier.displayName}）"
+                    } else {
+                        "下載完成，但安裝失敗（${tier.displayName}）"
+                    }
+                }
+            } catch (e: Exception) {
+                prefs.appendSingleLog("下載或安裝失敗：${e.javaClass.simpleName}: ${e.message}")
+                runOnUiThread {
+                    setUpdateBusy(false)
+                    refreshLogsOnly()
+                    tvUpdateStatus.text = "下載或安裝失敗：${e.message}"
+                    Toast.makeText(this, "更新失敗：${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun setUpdateBusy(busy: Boolean) {
+        isCheckingOrDownloading = busy
+        btnCheckUpdate.isEnabled = !busy
+        btnDownloadUpdate.isEnabled = !busy
+        btnSilentUpdate.isEnabled = !busy
+        switchBetaChannel.isEnabled = !busy
     }
 
     private fun executeSwitch(targetDark: Boolean, isToggle: Boolean) {
@@ -192,7 +359,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun pinToggleShortcut() {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
-            Toast.makeText(this, "目前車機桌面不支援直接釘選，請於應用列表或方向盤按鍵綁定「一鍵切換深淺」", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "目前車機桌面不支援直接釘選，請於應用列表或方向盤按鍵綁定「一鍵切換深淺」",
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
         val shortcutIntent = Intent(this, ToggleShortcutActivity::class.java).apply {
@@ -255,16 +426,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshAutomationControls()
-
-        val logs = prefs.getLogs()
-        tvLogs.text = if (logs.isBlank()) {
-            getString(R.string.logs_empty_placeholder)
-        } else {
-            logs
-        }
-        scrollLogs.post {
-            scrollLogs.fullScroll(View.FOCUS_DOWN)
-        }
+        refreshUpdateControls()
+        refreshLogsOnly()
     }
 
     private fun refreshAutomationControls() {
@@ -285,5 +448,36 @@ class MainActivity : AppCompatActivity() {
         )
         btnDayTime.isEnabled = prefs.isScheduleEnabled
         btnNightTime.isEnabled = prefs.isScheduleEnabled
+    }
+
+    private fun refreshUpdateControls() {
+        suppressSwitchCallbacks = true
+        switchAutoCheckUpdate.isChecked = prefs.isAutoCheckUpdateEnabled
+        switchAutoDownloadInstall.isChecked = prefs.isAutoDownloadInstallEnabled
+        switchBetaChannel.isChecked = prefs.isBetaChannelEnabled
+        suppressSwitchCallbacks = false
+        refreshUpdateHeader()
+    }
+
+    private fun refreshUpdateHeader() {
+        val currentVersion = UpdateManager.getInstalledVersionName(this)
+        val channelLabel = if (prefs.isBetaChannelEnabled) {
+            getString(R.string.update_channel_beta)
+        } else {
+            getString(R.string.update_channel_stable)
+        }
+        tvUpdateVersionChannel.text = "目前版本：v$currentVersion • 追蹤通道：$channelLabel"
+    }
+
+    private fun refreshLogsOnly() {
+        val logs = prefs.getLogs()
+        tvLogs.text = if (logs.isBlank()) {
+            getString(R.string.logs_empty_placeholder)
+        } else {
+            logs
+        }
+        scrollLogs.post {
+            scrollLogs.fullScroll(View.FOCUS_DOWN)
+        }
     }
 }

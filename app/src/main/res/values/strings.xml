@@ -29,6 +29,20 @@
     <string name="anti_override_desc">啟用後將於背景維持目標深淺模式，避免 FYT 原廠大燈訊號將介面洗回預設值。</string>
     <string name="btn_pin_shortcut">釘選桌面一鍵反轉捷徑</string>
 
+    <string name="update_title">應用程式更新（GitHub Releases）</string>
+    <string name="update_channel_stable">穩定版通道 (Stable)</string>
+    <string name="update_channel_beta">測試版通道 (Beta)</string>
+    <string name="update_status_idle">尚未檢查更新，可點擊下方按鈕檢查最新版本。</string>
+    <string name="update_status_checking">正在連線 GitHub 檢查更新...</string>
+    <string name="btn_check_update">立即檢查更新</string>
+    <string name="btn_download_update">立即下載並更新</string>
+    <string name="btn_silent_update">Root 靜默更新</string>
+    <string name="switch_auto_check_update">啟動時自動檢查更新</string>
+    <string name="switch_auto_download_install">發現新版本時自動下載並安裝</string>
+    <string name="switch_beta_channel">接收 Beta 測試版更新</string>
+    <string name="update_channel_name">應用程式更新通知</string>
+    <string name="update_channel_desc">偵測到 GitHub Releases 新版本時提醒更新</string>
+
     <string name="shortcut_toggle_short">一鍵切換深淺</string>
     <string name="shortcut_toggle_long">一鍵切換深色／淺色模式</string>
     <string name="tile_label_dark">深色模式</string>
@@ -38,7 +52,7 @@
     <string name="guard_channel_desc">用於執行定時自動切換與每 30 秒防原廠大燈覆寫檢查</string>
     <string name="guard_notif_idle">深淺模式守護待機中</string>
 
-    <string name="logs_title">四層切換診斷 Log</string>
+    <string name="logs_title">四層切換與更新診斷 Log</string>
     <string name="btn_clear_logs">清除日誌</string>
     <string name="logs_empty_placeholder">尚無切換紀錄，點擊上方按鈕即可檢視 Tier 1 → Tier 4 完整執行軌跡。</string>
 </resources>

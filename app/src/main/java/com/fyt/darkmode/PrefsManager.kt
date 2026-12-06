@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * Manages persisted state, last effective tier, rolling diagnostic logs,
- * scheduled auto-switch settings, and anti-override guard configuration.
+ * scheduled auto-switch settings, anti-override guard, and update preferences.
  */
 class PrefsManager(context: Context) {
 
@@ -100,6 +100,18 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt(KEY_LAST_SCHEDULED_DARK, MODE_UNSET)
         set(value) = prefs.edit().putInt(KEY_LAST_SCHEDULED_DARK, value).apply()
 
+    var isAutoCheckUpdateEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE, value).apply()
+
+    var isAutoDownloadInstallEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_DOWNLOAD_INSTALL, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_DOWNLOAD_INSTALL, value).apply()
+
+    var isBetaChannelEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BETA_CHANNEL, false)
+        set(value) = prefs.edit().putBoolean(KEY_BETA_CHANNEL, value).apply()
+
     fun setDesiredDark(isDark: Boolean) {
         desiredDarkMode = if (isDark) MODE_DARK else MODE_LIGHT
     }
@@ -110,10 +122,8 @@ class PrefsManager(context: Context) {
         val nightMinutes = nightStartHour * 60 + nightStartMinute
 
         return if (dayMinutes < nightMinutes) {
-            // Normal daytime e.g. 06:30 ~ 18:30 -> night is outside [day, night)
             nowMinutes < dayMinutes || nowMinutes >= nightMinutes
         } else if (dayMinutes > nightMinutes) {
-            // Inverted e.g. night 02:00, day 14:00 -> night is [night, day)
             nowMinutes in nightMinutes until dayMinutes
         } else {
             false
@@ -139,6 +149,9 @@ class PrefsManager(context: Context) {
         private const val KEY_ANTI_OVERRIDE_ENABLED = "anti_override_enabled"
         private const val KEY_DESIRED_DARK_MODE = "desired_dark_mode"
         private const val KEY_LAST_SCHEDULED_DARK = "last_scheduled_dark"
+        private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_AUTO_DOWNLOAD_INSTALL = "auto_download_install"
+        private const val KEY_BETA_CHANNEL = "beta_channel_enabled"
         private const val MAX_LOG_LINES = 80
 
         const val DEFAULT_TIER_LABEL = "尚未切換"
