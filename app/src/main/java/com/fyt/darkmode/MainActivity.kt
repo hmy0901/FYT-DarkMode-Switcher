@@ -1,16 +1,22 @@
 package com.fyt.darkmode
 
+import android.app.TimePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -27,11 +33,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSwitchDark: MaterialButton
     private lateinit var btnSwitchLight: MaterialButton
     private lateinit var btnToggleMode: MaterialButton
+    private lateinit var switchSchedule: MaterialSwitch
+    private lateinit var btnDayTime: MaterialButton
+    private lateinit var btnNightTime: MaterialButton
+    private lateinit var switchAntiOverride: MaterialSwitch
+    private lateinit var btnPinShortcut: MaterialButton
     private lateinit var btnClearLogs: MaterialButton
     private lateinit var tvLogs: TextView
     private lateinit var scrollLogs: ScrollView
 
     private var isSwitching = false
+    private var suppressSwitchCallbacks = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,11 +53,13 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupListeners()
         refreshUi()
+        DarkModeGuardService.syncServiceState(this)
     }
 
     override fun onResume() {
         super.onResume()
         refreshUi()
+        DarkModeGuardService.syncServiceState(this)
     }
 
     override fun onDestroy() {
@@ -63,6 +77,11 @@ class MainActivity : AppCompatActivity() {
         btnSwitchDark = findViewById(R.id.btnSwitchDark)
         btnSwitchLight = findViewById(R.id.btnSwitchLight)
         btnToggleMode = findViewById(R.id.btnToggleMode)
+        switchSchedule = findViewById(R.id.switchSchedule)
+        btnDayTime = findViewById(R.id.btnDayTime)
+        btnNightTime = findViewById(R.id.btnNightTime)
+        switchAntiOverride = findViewById(R.id.switchAntiOverride)
+        btnPinShortcut = findViewById(R.id.btnPinShortcut)
         btnClearLogs = findViewById(R.id.btnClearLogs)
         tvLogs = findViewById(R.id.tvLogs)
         scrollLogs = findViewById(R.id.scrollLogs)
@@ -86,6 +105,65 @@ class MainActivity : AppCompatActivity() {
             refreshUi()
             Toast.makeText(this, "已清除診斷日誌", Toast.LENGTH_SHORT).show()
         }
+
+        switchSchedule.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+            prefs.isScheduleEnabled = isChecked
+            prefs.lastScheduledDark = PrefsManager.MODE_UNSET
+            DarkModeGuardService.syncServiceState(this)
+            refreshAutomationControls()
+        }
+
+        btnDayTime.setOnClickListener {
+            TimePickerDialog(
+                this,
+                { _, hour, minute ->
+                    prefs.dayStartHour = hour
+                    prefs.dayStartMinute = minute
+                    prefs.lastScheduledDark = PrefsManager.MODE_UNSET
+                    refreshAutomationControls()
+                    DarkModeGuardService.syncServiceState(this)
+                },
+                prefs.dayStartHour,
+                prefs.dayStartMinute,
+                true
+            ).show()
+        }
+
+        btnNightTime.setOnClickListener {
+            TimePickerDialog(
+                this,
+                { _, hour, minute ->
+                    prefs.nightStartHour = hour
+                    prefs.nightStartMinute = minute
+                    prefs.lastScheduledDark = PrefsManager.MODE_UNSET
+                    refreshAutomationControls()
+                    DarkModeGuardService.syncServiceState(this)
+                },
+                prefs.nightStartHour,
+                prefs.nightStartMinute,
+                true
+            ).show()
+        }
+
+        switchAntiOverride.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressSwitchCallbacks) return@setOnCheckedChangeListener
+            prefs.isAntiOverrideEnabled = isChecked
+            if (isChecked && prefs.desiredDarkMode == PrefsManager.MODE_UNSET) {
+                prefs.setDesiredDark(DarkModeEngine.isNightModeActive(this))
+            }
+            DarkModeGuardService.syncServiceState(this)
+            val statusMsg = if (isChecked) {
+                "已啟用防覆寫守護（每 30 秒檢查一次）"
+            } else {
+                "已關閉防覆寫守護"
+            }
+            Toast.makeText(this, statusMsg, Toast.LENGTH_SHORT).show()
+        }
+
+        btnPinShortcut.setOnClickListener {
+            pinToggleShortcut()
+        }
     }
 
     private fun executeSwitch(targetDark: Boolean, isToggle: Boolean) {
@@ -95,6 +173,9 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             val source = if (isToggle) "一鍵反轉" else "手動按鈕"
             val result = DarkModeEngine.setDarkMode(applicationContext, targetDark, source)
+            if (result.success) {
+                prefs.setDesiredDark(result.targetDark)
+            }
             runOnUiThread {
                 setButtonsEnabled(true)
                 refreshUi()
@@ -107,6 +188,30 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun pinToggleShortcut() {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            Toast.makeText(this, "目前車機桌面不支援直接釘選，請於應用列表或方向盤按鍵綁定「一鍵切換深淺」", Toast.LENGTH_LONG).show()
+            return
+        }
+        val shortcutIntent = Intent(this, ToggleShortcutActivity::class.java).apply {
+            action = ToggleShortcutActivity.ACTION_TOGGLE
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val shortcutInfo = ShortcutInfoCompat.Builder(this, "fyt_toggle_shortcut")
+            .setShortLabel(getString(R.string.shortcut_toggle_short))
+            .setLongLabel(getString(R.string.shortcut_toggle_long))
+            .setIcon(IconCompat.createWithResource(this, R.drawable.ic_toggle_mode))
+            .setIntent(shortcutIntent)
+            .build()
+        val requested = ShortcutManagerCompat.requestPinShortcut(this, shortcutInfo, null)
+        val toastText = if (requested) {
+            "已送出桌面捷徑釘選請求"
+        } else {
+            "無法建立捷徑，請直接於應用列表使用「一鍵切換深淺」"
+        }
+        Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show()
     }
 
     private fun setButtonsEnabled(enabled: Boolean) {
@@ -149,6 +254,8 @@ class MainActivity : AppCompatActivity() {
             tvAdbCommand.text = getString(R.string.adb_grant_command)
         }
 
+        refreshAutomationControls()
+
         val logs = prefs.getLogs()
         tvLogs.text = if (logs.isBlank()) {
             getString(R.string.logs_empty_placeholder)
@@ -158,5 +265,25 @@ class MainActivity : AppCompatActivity() {
         scrollLogs.post {
             scrollLogs.fullScroll(View.FOCUS_DOWN)
         }
+    }
+
+    private fun refreshAutomationControls() {
+        suppressSwitchCallbacks = true
+        switchSchedule.isChecked = prefs.isScheduleEnabled
+        switchAntiOverride.isChecked = prefs.isAntiOverrideEnabled
+        suppressSwitchCallbacks = false
+
+        btnDayTime.text = getString(
+            R.string.btn_day_time_format,
+            prefs.dayStartHour,
+            prefs.dayStartMinute
+        )
+        btnNightTime.text = getString(
+            R.string.btn_night_time_format,
+            prefs.nightStartHour,
+            prefs.nightStartMinute
+        )
+        btnDayTime.isEnabled = prefs.isScheduleEnabled
+        btnNightTime.isEnabled = prefs.isScheduleEnabled
     }
 }

@@ -3,11 +3,13 @@ package com.fyt.darkmode
 import android.content.Context
 import android.content.SharedPreferences
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Manages persisted state, last effective tier, and rolling diagnostic logs.
+ * Manages persisted state, last effective tier, rolling diagnostic logs,
+ * scheduled auto-switch settings, and anti-override guard configuration.
  */
 class PrefsManager(context: Context) {
 
@@ -45,6 +47,12 @@ class PrefsManager(context: Context) {
     }
 
     @Synchronized
+    fun appendSingleLog(message: String) {
+        val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+        appendLogs(listOf("[$time] $message"))
+    }
+
+    @Synchronized
     fun getLogs(): String {
         return prefs.getString(KEY_LOGS, "") ?: ""
     }
@@ -52,6 +60,64 @@ class PrefsManager(context: Context) {
     @Synchronized
     fun clearLogs() {
         prefs.edit().remove(KEY_LOGS).apply()
+    }
+
+    var isScheduleEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SCHEDULE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SCHEDULE_ENABLED, value).apply()
+
+    var dayStartHour: Int
+        get() = prefs.getInt(KEY_DAY_HOUR, 6)
+        set(value) = prefs.edit().putInt(KEY_DAY_HOUR, value).apply()
+
+    var dayStartMinute: Int
+        get() = prefs.getInt(KEY_DAY_MINUTE, 30)
+        set(value) = prefs.edit().putInt(KEY_DAY_MINUTE, value).apply()
+
+    var nightStartHour: Int
+        get() = prefs.getInt(KEY_NIGHT_HOUR, 18)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_HOUR, value).apply()
+
+    var nightStartMinute: Int
+        get() = prefs.getInt(KEY_NIGHT_MINUTE, 30)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_MINUTE, value).apply()
+
+    var isAntiOverrideEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ANTI_OVERRIDE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ANTI_OVERRIDE_ENABLED, value).apply()
+
+    /**
+     * -1 = unset, 0 = light, 1 = dark
+     */
+    var desiredDarkMode: Int
+        get() = prefs.getInt(KEY_DESIRED_DARK_MODE, MODE_UNSET)
+        set(value) = prefs.edit().putInt(KEY_DESIRED_DARK_MODE, value).apply()
+
+    /**
+     * -1 = unset, 0 = light, 1 = dark
+     */
+    var lastScheduledDark: Int
+        get() = prefs.getInt(KEY_LAST_SCHEDULED_DARK, MODE_UNSET)
+        set(value) = prefs.edit().putInt(KEY_LAST_SCHEDULED_DARK, value).apply()
+
+    fun setDesiredDark(isDark: Boolean) {
+        desiredDarkMode = if (isDark) MODE_DARK else MODE_LIGHT
+    }
+
+    fun isCurrentlyNightSchedule(calendar: Calendar = Calendar.getInstance()): Boolean {
+        val nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+        val dayMinutes = dayStartHour * 60 + dayStartMinute
+        val nightMinutes = nightStartHour * 60 + nightStartMinute
+
+        return if (dayMinutes < nightMinutes) {
+            // Normal daytime e.g. 06:30 ~ 18:30 -> night is outside [day, night)
+            nowMinutes < dayMinutes || nowMinutes >= nightMinutes
+        } else if (dayMinutes > nightMinutes) {
+            // Inverted e.g. night 02:00, day 14:00 -> night is [night, day)
+            nowMinutes in nightMinutes until dayMinutes
+        } else {
+            false
+        }
     }
 
     private fun getLogLines(): List<String> {
@@ -65,7 +131,19 @@ class PrefsManager(context: Context) {
         private const val KEY_LAST_TARGET_DARK = "last_target_dark"
         private const val KEY_LAST_TIME = "last_time"
         private const val KEY_LOGS = "diagnostic_logs"
+        private const val KEY_SCHEDULE_ENABLED = "schedule_enabled"
+        private const val KEY_DAY_HOUR = "day_start_hour"
+        private const val KEY_DAY_MINUTE = "day_start_minute"
+        private const val KEY_NIGHT_HOUR = "night_start_hour"
+        private const val KEY_NIGHT_MINUTE = "night_start_minute"
+        private const val KEY_ANTI_OVERRIDE_ENABLED = "anti_override_enabled"
+        private const val KEY_DESIRED_DARK_MODE = "desired_dark_mode"
+        private const val KEY_LAST_SCHEDULED_DARK = "last_scheduled_dark"
         private const val MAX_LOG_LINES = 80
+
         const val DEFAULT_TIER_LABEL = "尚未切換"
+        const val MODE_UNSET = -1
+        const val MODE_LIGHT = 0
+        const val MODE_DARK = 1
     }
 }

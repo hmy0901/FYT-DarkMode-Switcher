@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle_dark_mode"
+        android:enabled="true"
+        android:icon="@drawable/ic_toggle_mode"
+        android:shortcutShortLabel="@string/shortcut_toggle_short"
+        android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent
+            android:action="com.fyt.darkmode.ACTION_TOGGLE"
+            android:targetPackage="com.fyt.darkmode"
+            android:targetClass="com.fyt.darkmode.ToggleShortcutActivity" />
+    </shortcut>
+</shortcuts>

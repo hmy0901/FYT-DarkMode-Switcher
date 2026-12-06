@@ -21,6 +21,23 @@
     <string name="adb_grant_command">adb shell pm grant com.fyt.darkmode android.permission.WRITE_SECURE_SETTINGS</string>
     <string name="btn_copy_adb">複製 ADB 授權指令</string>
 
+    <string name="automation_title">車機快捷與自動化守護</string>
+    <string name="switch_schedule_label">定時自動切換白天／夜晚模式</string>
+    <string name="btn_day_time_format">白天（淺色）：%1$02d:%2$02d</string>
+    <string name="btn_night_time_format">夜晚（深色）：%1$02d:%2$02d</string>
+    <string name="switch_anti_override_label">防原廠大燈覆寫守護（每 30 秒檢查 com.syu.ms）</string>
+    <string name="anti_override_desc">啟用後將於背景維持目標深淺模式，避免 FYT 原廠大燈訊號將介面洗回預設值。</string>
+    <string name="btn_pin_shortcut">釘選桌面一鍵反轉捷徑</string>
+
+    <string name="shortcut_toggle_short">一鍵切換深淺</string>
+    <string name="shortcut_toggle_long">一鍵切換深色／淺色模式</string>
+    <string name="tile_label_dark">深色模式</string>
+    <string name="tile_label_light">淺色模式</string>
+
+    <string name="guard_channel_name">深淺模式背景守護</string>
+    <string name="guard_channel_desc">用於執行定時自動切換與每 30 秒防原廠大燈覆寫檢查</string>
+    <string name="guard_notif_idle">深淺模式守護待機中</string>
+
     <string name="logs_title">四層切換診斷 Log</string>
     <string name="btn_clear_logs">清除日誌</string>
     <string name="logs_empty_placeholder">尚無切換紀錄，點擊上方按鈕即可檢視 Tier 1 → Tier 4 完整執行軌跡。</string>
