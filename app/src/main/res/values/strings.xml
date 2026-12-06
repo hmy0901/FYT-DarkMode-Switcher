@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FYT 深淺切換</string>
+    <string name="app_title_header">FYT 深色／淺色模式切換</string>
+    <string name="app_subtitle">方易通 L6315 / UIS7862 (Android 10) • Non-Root 優先四層降級引擎</string>
+
+    <string name="status_mode_dark">目前狀態：深色模式 (Night YES)</string>
+    <string name="status_mode_light">目前狀態：淺色模式 (Night NO)</string>
+    <string name="status_tier_format">生效層級：%1$s</string>
+    <string name="status_tier_format_with_time">生效層級：%1$s（%2$s）</string>
+
+    <string name="permission_granted">WRITE_SECURE_SETTINGS 權限：已授權（Tier 2 可用）</string>
+    <string name="permission_not_granted">WRITE_SECURE_SETTINGS 權限：未授權（將自動跳過 Tier 2）</string>
+
+    <string name="btn_switch_dark">切換深色</string>
+    <string name="btn_switch_light">切換淺色</string>
+    <string name="btn_toggle_mode">一鍵反轉</string>
+
+    <string name="adb_guide_title">尚未取得 WRITE_SECURE_SETTINGS 權限</string>
+    <string name="adb_guide_desc">若 Tier 1 原生 API 被車機韌體攔截，建議透過 ADB 授權以啟用 Non-Root Tier 2 系統寫入：</string>
+    <string name="adb_grant_command">adb shell pm grant com.fyt.darkmode android.permission.WRITE_SECURE_SETTINGS</string>
+    <string name="btn_copy_adb">複製 ADB 授權指令</string>
+
+    <string name="logs_title">四層切換診斷 Log</string>
+    <string name="btn_clear_logs">清除日誌</string>
+    <string name="logs_empty_placeholder">尚無切換紀錄，點擊上方按鈕即可檢視 Tier 1 → Tier 4 完整執行軌跡。</string>
+</resources>

@@ -1,0 +1,25 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+*/build/
+
+# Local configuration & SDK paths
+local.properties
+
+# Keystores & signing secrets
+*.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+
+# IDE & OS files
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+captures/
+*.hprof
+.DS_Store
+Thumbs.db
